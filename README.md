@@ -1,5 +1,26 @@
 # Schoology student photos
 
+## TL;DR
+
+1. [Export student data from PowerSchool](#generating-students_exporttxt-in-powerschool).
+   Place `Students_export.txt` and the photo provider's `data.txt` in
+   `import\<year-name>\`, with the original photos in `images\`.
+2. Run in PowerShell 7 on Windows:
+
+   ```powershell
+   .\Export-SchoologyPhotos.ps1 '2026-27' -Zip
+   # Or export just one grade:
+   .\Export-SchoologyPhotos.ps1 '2026-27' -Grade 12 -Zip
+   ```
+
+3. Find square-cropped `1_<STUDENTS.dcid>.jpg` photos in
+   `export\<year-name>\<grade>\` and `Grade <grade>.zip` archives in the year
+   folder. Kindergarten is `00`; combined grade `3/4` is `34`.
+4. In Schoology, go to **Tools > User Management > Roles/Advanced >
+   Import User Pictures** to upload the generated pictures.
+
+## Usage
+
 Run with PowerShell 7 on Windows:
 
 ```powershell
