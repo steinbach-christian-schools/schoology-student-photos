@@ -205,20 +205,23 @@ try {
     }
     finally { $archive.Dispose() }
 
-    Set-Content -LiteralPath $zipPath -Value 'old archive'
+    $gradeZipHash = (Get-FileHash -LiteralPath $zipPath).Hash
+    $allZipPath = Join-Path $outputFolder 'All Grades.zip'
+    Set-Content -LiteralPath $allZipPath -Value 'old archive'
     $result = & $scriptPath 'test-year' -Zip -WarningAction SilentlyContinue
-    Assert-True ($result.ZipFiles.Count -eq 2) 'Without a filter, ZIP must create one archive for each grade with exported photos.'
-    foreach ($gradeNumber in '00', '12') {
-        $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $outputFolder "Grade $gradeNumber.zip"))
-        try {
-            $expectedEntry = if ($gradeNumber -eq '00') { '1_901.jpg' } else { '1_902.jpg' }
-            Assert-True ($archive.Entries.Count -eq 1 -and $archive.Entries[0].FullName -eq $expectedEntry) 'Per-grade ZIP contents are wrong or an existing archive was not replaced.'
-        }
-        finally { $archive.Dispose() }
+    Assert-True ($result.ZipFiles.Count -eq 1 -and $result.ZipFiles[0] -eq $allZipPath) 'Without a filter, ZIP must create one combined archive.'
+    $archive = [IO.Compression.ZipFile]::OpenRead($allZipPath)
+    try {
+        $entryNames = @($archive.Entries.FullName | Sort-Object)
+        Assert-True ($entryNames.Count -eq 2 -and ($entryNames -join ',') -eq '1_901.jpg,1_902.jpg') 'Combined ZIP must contain all current photos at the root and replace the old archive.'
     }
+    finally { $archive.Dispose() }
+    Assert-True ((Get-FileHash -LiteralPath $zipPath).Hash -eq $gradeZipHash) 'An unfiltered ZIP export must not refresh existing per-grade ZIPs.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $outputFolder 'Grade 00.zip'))) 'An unfiltered export must not create per-grade ZIPs.'
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $outputFolder 'Grade 10.zip'))) 'A grade with only missing photos must not produce an empty archive.'
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $outputFolder 'Grade 01.zip'))) 'Stale grade folders must not be archived.'
     $zipHash = (Get-FileHash -LiteralPath $zipPath).Hash
+    $allZipHash = (Get-FileHash -LiteralPath $allZipPath).Hash
 
     $lockedArchive = [IO.File]::Open($zipPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
     try {
@@ -229,7 +232,7 @@ try {
     }
     finally { $lockedArchive.Dispose() }
     Assert-True ((Get-FileHash -LiteralPath $zipPath).Hash -eq $zipHash) 'Archive replacement errors must preserve the existing ZIP.'
-    Assert-True (@(Get-ChildItem -LiteralPath $outputFolder -Filter '*.zip' -File | Where-Object Name -notlike 'Grade *.zip').Count -eq 0) 'Failed ZIP replacement must clean up temporary files.'
+    Assert-True (@(Get-ChildItem -LiteralPath $outputFolder -Filter '*.zip' -File | Where-Object { $_.Name -notlike 'Grade *.zip' -and $_.Name -ne 'All Grades.zip' }).Count -eq 0) 'Failed ZIP replacement must clean up temporary files.'
 
     Set-Content -LiteralPath (Join-Path $imageFolder '12TestLandscape.jpg') -Value 'not an image'
     $caught = $false
@@ -240,7 +243,33 @@ try {
     Assert-True (@($warnings | Where-Object { "$_" -like '*Failed to export*' }).Count -eq 1) 'Corrupt-image details must be reported.'
     Assert-True (@(Get-ChildItem -LiteralPath $outputFolder -Filter '*.tmp' -Recurse).Count -eq 0) 'Temporary images were not cleaned up.'
     Assert-True ((Get-FileHash -LiteralPath $zipPath).Hash -eq $zipHash) 'Failed image exports must not replace existing ZIPs.'
-    Assert-True (@(Get-ChildItem -LiteralPath $outputFolder -Filter '*.zip' -File | Where-Object Name -notlike 'Grade *.zip').Count -eq 0) 'Temporary ZIP files were not cleaned up.'
+    Assert-True ((Get-FileHash -LiteralPath $allZipPath).Hash -eq $allZipHash) 'Failed image exports must preserve the combined ZIP.'
+    Assert-True (@(Get-ChildItem -LiteralPath $outputFolder -Filter '*.zip' -File | Where-Object { $_.Name -notlike 'Grade *.zip' -and $_.Name -ne 'All Grades.zip' }).Count -eq 0) 'Temporary ZIP files were not cleaned up.'
+
+    Copy-Item -LiteralPath (Join-Path $imageFolder 'KDGTest FamilyPortrait.jpg') -Destination (Join-Path $imageFolder '12TestLandscape.jpg') -Force
+    & {
+        function Compress-Archive {
+            [CmdletBinding()]
+            param([string[]]$LiteralPath, [string]$DestinationPath, [string]$CompressionLevel)
+
+            $stream = [IO.File]::Open($DestinationPath, [IO.FileMode]::CreateNew)
+            try { $stream.SetLength($archiveBytes) }
+            finally { $stream.Dispose() }
+        }
+
+        foreach ($archiveBytes in @(50MB, (50MB + 1))) {
+            $sizeWarnings = @()
+            $result = & $scriptPath 'test-year' -Grade '12' -CropSquare:$false -Zip -WarningVariable sizeWarnings -WarningAction SilentlyContinue
+            Assert-True ($result.ZipFiles.Count -eq 1 -and (Get-Item -LiteralPath $zipPath).Length -eq $archiveBytes) 'Oversized archives must be kept and reported.'
+            $limitWarnings = @($sizeWarnings | Where-Object { "$_" -like '*50 MB upload limit*' })
+            if ($archiveBytes -eq 50MB) {
+                Assert-True ($limitWarnings.Count -eq 0) 'An archive exactly at 50 MB must not trigger the limit warning.'
+            }
+            else {
+                Assert-True ($limitWarnings.Count -eq 1 -and "$($limitWarnings[0])" -like '*manually*groups of grades*') 'An archive over 50 MB must warn and suggest manual ZIP groups.'
+            }
+        }
+    }
 
     Write-Output 'All photo export tests passed.'
 }
