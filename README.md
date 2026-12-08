@@ -148,6 +148,16 @@ DCIDs are validated only for students selected for this export.
 Image processing errors are reported individually; other photos are still
 processed, and the script raises an error after displaying the summary.
 
+## Uploading to Schoology
+
+In Schoology, go to **Tools > User Management > Roles/Advanced**, then click
+the **Import User Pictures** button.
+
+Upload the exported images using
+[Import Pictures | Schoology](https://[school].schoology.com/users/manage/edit/moreinfo/import_pictures).
+Replace `[school]` in the URL with your school's Schoology subdomain. Use the
+generated photos in `export\<year-name>\<grade>`, named `1_<STUDENTS.dcid>.jpg`.
+
 ## Tests
 
 Run the focused tests (synthetic photos only; no student data required):
