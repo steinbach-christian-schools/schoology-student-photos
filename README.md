@@ -1,5 +1,27 @@
 # Schoology student photos
 
+## TL;DR
+
+1. [Export student data from PowerSchool](#generating-students_exporttxt-in-powerschool).
+   Place `Students_export.txt` and the photo provider's `data.txt` in
+   `import\<year-name>\`, with the original photos in `images\`.
+2. Run in PowerShell 7 on Windows:
+
+   ```powershell
+   .\Export-SchoologyPhotos.ps1 '2026-27' -Zip
+   # Or export just one grade:
+   .\Export-SchoologyPhotos.ps1 '2026-27' -Grade 12 -Zip
+   ```
+
+3. Find square-cropped `1_<STUDENTS.dcid>.jpg` photos in
+   `export\<year-name>\<grade>\`. `-Zip` creates `All Grades.zip`, or
+   `Grade <grade>.zip` when filtering, in the year folder. Kindergarten is `00`;
+   combined grade `3/4` is `34`.
+4. In Schoology, go to **Tools > User Management > Roles/Advanced >
+   Import User Pictures** to upload the generated pictures.
+
+## Usage
+
 Run with PowerShell 7 on Windows:
 
 ```powershell
@@ -107,7 +129,7 @@ folder are not migrated or deleted; use the new grade folders for imports.
 
    Keep the header labels, tab separators, and quotes intact. Do not rename the
    fields or save the file as comma-separated CSV.
-7. Run the photo export, optionally packaging each grade into a ZIP:
+7. Run the photo export, optionally packaging all exported photos into one ZIP:
 
    ```powershell
    .\Export-SchoologyPhotos.ps1 '2026-27' -Zip
@@ -123,8 +145,11 @@ Add `-Zip` to package the exported photos:
 ```
 
 With a grade filter, this creates `export\2026-27\Grade 12.zip`. Without a filter,
-it creates one ZIP per grade with exported photos, using the folder number
-(for example, `Grade 00.zip`, `Grade 01.zip`, and `Grade 34.zip`).
+it creates a single `export\2026-27\All Grades.zip` containing photos from all
+exported grades. Filtered ZIPs use the grade folder number (for example,
+`Grade 00.zip`, `Grade 01.zip`, and `Grade 34.zip`).
+This replaces the previous behavior of creating one ZIP per grade when no
+filter was specified.
 Existing matching ZIP files are replaced, not appended to. Other ZIPs remain
 unchanged. Each ZIP contains only photos successfully exported in this run,
 directly at the archive root; stale photos and other files are excluded.
@@ -132,6 +157,14 @@ Missing photos are still warned about and omitted. No empty ZIPs are created.
 If image export fails, no ZIPs are created or replaced. Archives are built in
 temporary files before replacing existing ZIPs, and archive errors stop the
 script. The summary's `ZipFiles` lists the created archives.
+
+Schoology limits uploads to **50 MB**. If the completed ZIP exceeds 50 MB
+(52,428,800 bytes), the script warns but keeps the archive. Manually create
+smaller ZIPs containing photos from groups of grades; keep the
+`1_<STUDENTS.dcid>.jpg` files directly at each archive's root, not inside grade
+folders. Existing per-grade ZIPs from earlier runs are not deleted or refreshed
+by an unfiltered export. To regenerate a particular grade's ZIP, specify
+`-Grade <grade> -Zip`.
 
 To copy photos without cropping or re-encoding:
 
@@ -154,7 +187,7 @@ In Schoology, go to **Tools > User Management > Roles/Advanced**, then click
 the **Import User Pictures** button.
 
 Upload the exported images using
-[Import Pictures | Schoology](https://[school].schoology.com/users/manage/edit/moreinfo/import_pictures).
+`https://[school].schoology.com/users/manage/edit/moreinfo/import_pictures`.
 Replace `[school]` in the URL with your school's Schoology subdomain. Use the
 generated photos in `export\<year-name>\<grade>`, named `1_<STUDENTS.dcid>.jpg`.
 

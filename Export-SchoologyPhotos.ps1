@@ -205,7 +205,7 @@ $null = New-Item -ItemType Directory -Path $outputFolder -Force
 $exported = 0
 $missing = 0
 $failed = 0
-$exportedByGrade = @{}
+$exportedPaths = [Collections.Generic.List[string]]::new()
 
 foreach ($resolved in $resolvedStudents) {
     $student = $resolved.Student
@@ -243,11 +243,7 @@ foreach ($resolved in $resolvedStudents) {
             Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
         }
         $exported++
-        $gradeNumber = ConvertTo-GradeFolder $student.Grade
-        if (-not $exportedByGrade.ContainsKey($gradeNumber)) {
-            $exportedByGrade[$gradeNumber] = [Collections.Generic.List[string]]::new()
-        }
-        $exportedByGrade[$gradeNumber].Add($destinationPath)
+        $exportedPaths.Add($destinationPath)
     }
     catch {
         $failed++
@@ -264,16 +260,20 @@ foreach ($resolved in $resolvedStudents) {
 
 $zipFiles = [Collections.Generic.List[string]]::new()
 if ($Zip -and $failed -eq 0) {
-    if ($exportedByGrade.Count -eq 0) {
+    if ($exportedPaths.Count -eq 0) {
         Write-Warning 'No photos were exported; no ZIP files will be created.'
     }
-    foreach ($gradeNumber in @($exportedByGrade.Keys | Sort-Object)) {
-        $zipPath = Join-Path $outputFolder "Grade $gradeNumber.zip"
+    else {
+        $zipName = if ($PSBoundParameters.ContainsKey('Grade')) { "Grade $Grade.zip" } else { 'All Grades.zip' }
+        $zipPath = Join-Path $outputFolder $zipName
         $temporaryZipPath = Join-Path $outputFolder "$([Guid]::NewGuid()).zip"
         try {
-            Compress-Archive -LiteralPath $exportedByGrade[$gradeNumber].ToArray() -DestinationPath $temporaryZipPath -CompressionLevel Optimal
+            Compress-Archive -LiteralPath $exportedPaths.ToArray() -DestinationPath $temporaryZipPath -CompressionLevel Optimal
             Move-Item -LiteralPath $temporaryZipPath -Destination $zipPath -Force
             $zipFiles.Add($zipPath)
+            if ((Get-Item -LiteralPath $zipPath).Length -gt 50MB) {
+                Write-Warning "ZIP '$zipPath' exceeds Schoology's 50 MB upload limit. Create smaller ZIPs manually using photos from groups of grades, keeping the photos at the archive root."
+            }
         }
         finally {
             if (Test-Path -LiteralPath $temporaryZipPath) {
